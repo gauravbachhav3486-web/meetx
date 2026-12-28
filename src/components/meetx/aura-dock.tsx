@@ -1,0 +1,60 @@
+import { Bot } from "lucide-react";
+import { useCallback, useState } from "react";
+import type { AuraAction } from "@/lib/meetx/aura";
+import { cn } from "@/lib/utils";
+import { AuraConversation, useAuraSession } from "./aura-chat";
+
+type Props = {
+  inCall?: boolean;
+  onAction?: (action: AuraAction) => void;
+  aboveNav?: boolean;
+};
+
+export function AuraDock({ inCall, onAction, aboveNav }: Props) {
+  const [open, setOpen] = useState(false);
+  const openOnWake = useCallback(() => setOpen(true), []);
+  const session = useAuraSession({ inCall, onAction, openOnWake });
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className={cn(
+          "fixed right-4 z-40 flex size-14 items-center justify-center rounded-full border border-border bg-surface text-primary shadow-soft",
+          aboveNav
+            ? "bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-6"
+            : "bottom-6",
+          session.status === "listening" && "ring-2 ring-primary/40",
+          session.status === "command" && "ring-2 ring-primary",
+        )}
+        aria-label="Open AURA"
+      >
+        <span
+          className={cn(
+            "absolute inset-1 rounded-full border border-primary/30",
+            session.status !== "idle" && "animate-pulse",
+          )}
+        />
+        <Bot className="size-5" />
+      </button>
+
+      {open ? (
+        <div
+          className={cn(
+            "fixed right-4 z-40 w-[min(calc(100vw-2rem),360px)] overflow-hidden rounded-xl border border-border bg-surface shadow-soft",
+            aboveNav
+              ? "bottom-[calc(8.5rem+env(safe-area-inset-bottom))] md:bottom-24"
+              : "bottom-24",
+          )}
+        >
+          <div className="border-b border-border px-4 py-3">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted">Your MeetX sidekick</p>
+            <p className="font-display text-lg font-semibold">AURA</p>
+          </div>
+          <AuraConversation session={session} compact />
+        </div>
+      ) : null}
+    </>
+  );
+}
