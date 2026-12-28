@@ -39,8 +39,21 @@ function pickVoice(text: string): SpeechSynthesisVoice | undefined {
   );
 }
 
+const WAKE = /\b(ok(?:ay)?|hey|hi)\s+aura\b/i;
+const COMMAND_WINDOW_MS = 8000;
+
+let ignoreUntil = 0;
+let lastCommand = "";
+let lastCommandAt = 0;
+
+/** Ignore the microphone while AURA is speaking, so it does not hear itself. */
+export function holdListening(ms: number): void {
+  ignoreUntil = Math.max(ignoreUntil, Date.now() + ms);
+}
+
 export function speak(text: string): void {
   if (typeof window === "undefined" || !window.speechSynthesis) return;
+  holdListening(Math.min(9000, 700 + text.length * 55));
   window.speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.rate = 0.94;
@@ -50,8 +63,6 @@ export function speak(text: string): void {
   if (preferred) u.voice = preferred;
   window.speechSynthesis.speak(u);
 }
-
-const WAKE = /\b(ok(?:ay)?|hey|hi)\s+aura\b/i;
 
 export function startWakeListener(opts: {
   onWake: () => void;
@@ -64,48 +75,67 @@ export function startWakeListener(opts: {
   let stopped = false;
   let mode: "listening" | "command" = "listening";
   let commandBuf = "";
+  let commandUntil = 0;
 
   rec.continuous = true;
   rec.interimResults = true;
   rec.lang = "en-IN";
 
+  const fire = (text: string) => {
+    const cleaned = text.replace(WAKE, "").trim();
+    if (!cleaned) return;
+    const now = Date.now();
+    if (cleaned === lastCommand && now - lastCommandAt < 2500) return;
+    lastCommand = cleaned;
+    lastCommandAt = now;
+    mode = "listening";
+    commandBuf = "";
+    commandUntil = 0;
+    opts.onStatus("listening");
+    opts.onCommand(cleaned);
+  };
+
   rec.onresult = (ev) => {
+    if (Date.now() < ignoreUntil) return;
     let chunk = "";
+    let finalChunk = "";
     for (let i = ev.resultIndex; i < ev.results.length; i++) {
       const piece = ev.results[i];
       if (!piece) continue;
       chunk += piece[0].transcript;
-      if (mode === "listening") {
-        if (WAKE.test(chunk)) {
-          mode = "command";
-          commandBuf = "";
-          opts.onStatus("command");
-          opts.onWake();
-        }
-      } else if (piece.isFinal) {
-        commandBuf = (commandBuf + " " + piece[0].transcript).trim();
-      }
+      if (piece.isFinal) finalChunk += piece[0].transcript;
+    }
+    if (mode === "listening" && WAKE.test(chunk)) {
+      mode = "command";
+      commandUntil = Date.now() + COMMAND_WINDOW_MS;
+      commandBuf = "";
+      opts.onStatus("command");
+      opts.onWake();
     }
     if (mode === "command") {
-      const stripped = chunk.replace(WAKE, "").trim();
-      if (stripped) commandBuf = stripped;
+      const source = finalChunk || chunk;
+      const stripped = source.replace(WAKE, "").trim();
+      if (stripped) {
+        commandBuf = stripped;
+        if (finalChunk.trim()) fire(commandBuf);
+      }
     }
   };
 
-  rec.onerror = () => {
-    // Restart on no-speech / aborted; ignore permission errors.
+  rec.onerror = (ev) => {
+    if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
+      stopped = true;
+      opts.onStatus("idle");
+    }
   };
 
   rec.onend = () => {
     if (stopped) return;
-    if (mode === "command" && commandBuf.trim()) {
-      const text = commandBuf.trim();
+    if (mode === "command" && commandBuf.trim() && Date.now() >= ignoreUntil) {
+      fire(commandBuf);
+    } else if (mode === "command" && Date.now() > commandUntil) {
+      mode = "listening";
       commandBuf = "";
-      mode = "listening";
-      opts.onStatus("listening");
-      opts.onCommand(text);
-    } else {
-      mode = "listening";
       opts.onStatus("listening");
     }
     try {
@@ -119,7 +149,7 @@ export function startWakeListener(opts: {
   try {
     rec.start();
   } catch {
-    /* ignore */
+    opts.onStatus("idle");
   }
 
   return () => {

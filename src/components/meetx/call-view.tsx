@@ -477,7 +477,14 @@ function InCall({
         <div className="min-w-0">
           <p className="truncate font-display text-lg font-semibold">{room?.name ?? "MeetX room"}</p>
           <p className="text-xs text-muted">
-            {p2p.joined ? `${tiles.length} in the room` : "Connecting…"} · {QUALITY_LABEL[quality]} · {code}
+            {p2p.peers.some((p) => p.connectionState === "connected")
+              ? "Media connected"
+              : p2p.peers.length > 0
+                ? "Connecting media…"
+                : p2p.joined
+                  ? "Waiting for the other person"
+                  : "Connecting…"}{" "}
+            · {tiles.length} here · {QUALITY_LABEL[quality]} · {code}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">

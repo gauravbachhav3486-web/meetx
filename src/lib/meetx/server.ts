@@ -366,8 +366,8 @@ export const listRoomMessages = createServerFn({ method: "GET" })
   .handler(async ({ context, data: roomCode }): Promise<RoomMessage[]> => {
     if (!roomCode) return [];
     const sql = await getSql();
-    const owned = await sql<{ code: string }>`select code from meetx_rooms where code = ${roomCode} and owner_id = ${context.userId} limit 1`;
-    if (!owned[0]) return [];
+    const room = await sql<{ code: string }>`select code from meetx_rooms where code = ${roomCode} limit 1`;
+    if (!room[0]) return [];
     const rows = await sql<{
       id: number;
       room_code: string;
@@ -395,8 +395,10 @@ export const sendRoomMessage = createServerFn({ method: "POST" })
   .handler(async ({ context, data }): Promise<RoomMessage> => {
     if (!data.roomCode || !data.text) throw new Error("Message is empty");
     const sql = await getSql();
-    const owned = await sql<{ code: string }>`select code from meetx_rooms where code = ${data.roomCode} and owner_id = ${context.userId} limit 1`;
-    if (!owned[0]) throw new Error("Room not found");
+    const room = await sql<{ code: string }>`select code from meetx_rooms where code = ${data.roomCode} limit 1`;
+    if (!room[0]) throw new Error("Room not found");
+    const names = await sql<{ name: string }>`select name from "user" where id = ${context.userId} limit 1`;
+    const fromName = names[0]?.name || "MeetX";
     const rows = await sql<{
       id: number;
       room_code: string;
@@ -405,7 +407,7 @@ export const sendRoomMessage = createServerFn({ method: "POST" })
       text: string;
       created_at: string;
     }>`insert into meetx_messages (room_code, user_id, from_name, text)
-       values (${data.roomCode}, ${context.userId}, ${"You"}, ${data.text})
+       values (${data.roomCode}, ${context.userId}, ${fromName}, ${data.text})
        returning id, room_code, user_id, from_name, text, created_at`;
     const r = rows[0]!;
     return {
