@@ -1,6 +1,7 @@
 import { Bot } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
 import type { AuraAction } from "@/lib/meetx/aura";
+import { useDocksStore } from "@/lib/meetx/docks-store";
 import { cn } from "@/lib/utils";
 import { AuraConversation, useAuraSession } from "./aura-chat";
 
@@ -11,15 +12,16 @@ type Props = {
 };
 
 export function AuraDock({ inCall, onAction, aboveNav }: Props) {
-  const [open, setOpen] = useState(false);
-  const openOnWake = useCallback(() => setOpen(true), []);
+  const open = useDocksStore((s) => s.auraOpen);
+  const setOpen = useDocksStore((s) => s.setAuraOpen);
+  const openOnWake = useCallback(() => setOpen(true), [setOpen]);
   const session = useAuraSession({ inCall, onAction, openOnWake });
 
   return (
     <>
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => setOpen(!open)}
         className={cn(
           "fixed right-4 z-40 flex size-14 items-center justify-center rounded-full border border-border bg-surface text-primary shadow-soft",
           aboveNav
@@ -29,6 +31,7 @@ export function AuraDock({ inCall, onAction, aboveNav }: Props) {
           session.status === "command" && "ring-2 ring-primary",
         )}
         aria-label="Open AURA"
+        aria-expanded={open}
       >
         <span
           className={cn(
@@ -49,7 +52,7 @@ export function AuraDock({ inCall, onAction, aboveNav }: Props) {
           )}
         >
           <div className="border-b border-border px-4 py-3">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted">Your MeetX sidekick</p>
+            <p className="text-xs font-medium uppercase tracking-wide text-muted">Assistant</p>
             <p className="font-display text-lg font-semibold">AURA</p>
           </div>
           <AuraConversation session={session} compact />

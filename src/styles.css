@@ -1,30 +1,30 @@
 @import "tailwindcss";
 
 @theme {
-  --color-bg: #f5f2fb;
-  --color-surface: #ffffff;
-  --color-surface-2: #efeaf8;
-  --color-fg: #1b1430;
-  --color-muted: #6d6580;
-  --color-subtle: #9a93ad;
-  --color-primary: #6b4dff;
-  --color-primary-fg: #ffffff;
-  --color-border: #e4def0;
-  --color-danger: #c45c5c;
-  --color-success: #2f9a64;
-  --color-aura: #6b4dff;
-  --color-tint-mint: #e4f4e8;
-  --color-tint-peach: #f6edd9;
-  --color-tint-lilac: #eee8fb;
-  --color-tint-cream: #f7f0d4;
+  --color-bg: #101b2d;
+  --color-surface: #17263b;
+  --color-surface-2: #1d2d43;
+  --color-fg: #f5f7fa;
+  --color-muted: #9aa9ba;
+  --color-subtle: #7e8c9c;
+  --color-primary: #18c6b5;
+  --color-primary-fg: #06221e;
+  --color-border: #2c3e56;
+  --color-danger: #e07a7a;
+  --color-success: #3ddc97;
+  --color-aura: #18c6b5;
+  --color-tint-mint: #14332c;
+  --color-tint-peach: #2a2438;
+  --color-tint-lilac: #143f3c;
+  --color-tint-cream: #1d2d43;
   --font-sans: "Figtree", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Syne", ui-sans-serif, system-ui, sans-serif;
   --radius-sm: 0.5rem;
   --radius-md: 0.85rem;
   --radius-lg: 1.15rem;
   --radius-xl: 1.6rem;
-  --shadow-soft: 0 18px 40px rgba(50, 32, 90, 0.08);
-  --shadow-border: 0 0 0 1px rgba(40, 20, 70, 0.06), 0 10px 30px rgba(50, 32, 90, 0.06);
+  --shadow-soft: 0 16px 40px rgba(0, 0, 0, 0.28);
+  --shadow-border: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 10px 30px rgba(0, 0, 0, 0.22);
 }
 
 @layer base {
@@ -66,16 +66,16 @@
 }
 
 .call-stage {
-  --color-bg: #0b0f14;
-  --color-surface: #141b24;
-  --color-surface-2: #1c2530;
-  --color-fg: #e8eef4;
-  --color-muted: #8b97a8;
-  --color-subtle: #647084;
-  --color-primary: #5b8def;
-  --color-primary-fg: #061018;
-  --color-border: #2a3440;
-  --color-aura: #7ec8c3;
+  --color-bg: #0c1526;
+  --color-surface: #17263b;
+  --color-surface-2: #1d2d43;
+  --color-fg: #f5f7fa;
+  --color-muted: #9aa9ba;
+  --color-subtle: #7e8c9c;
+  --color-primary: #18c6b5;
+  --color-primary-fg: #06221e;
+  --color-border: #2c3e56;
+  --color-aura: #18c6b5;
   background: var(--color-bg);
   color: var(--color-fg);
 }

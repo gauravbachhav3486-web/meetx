@@ -65,7 +65,7 @@ export function useAuraSession({
       if (action.page === "home") navigate({ to: "/" });
       if (action.page === "contacts") navigate({ to: "/contacts" });
       if (action.page === "settings") navigate({ to: "/settings" });
-      if (action.page === "schedule") navigate({ to: "/schedule" });
+      if (action.page === "schedule") navigate({ to: "/schedule", search: { view: "list" } });
       if (action.page === "family") navigate({ to: "/family" });
       if (action.page === "messages") navigate({ to: "/messages" });
       return `Opened ${action.page}.`;
