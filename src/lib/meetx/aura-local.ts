@@ -7,6 +7,12 @@ export function localAuraIntent(text: string): AuraAction | null {
   if (/camera off|stop video|hide (my )?camera/.test(t)) return { type: "camera_off" };
   if (/camera on|start video|show (my )?camera/.test(t)) return { type: "camera_on" };
   if (/\bleave\b|\bhang up\b|\bend (the )?call\b/.test(t)) return { type: "leave" };
+  if (/open (my )?(messages|notes)|messages page/.test(t)) return { type: "open_page", page: "messages" };
+  if (/open (my )?(contacts|people)|contacts page|people page/.test(t)) return { type: "open_page", page: "contacts" };
+  if (/open settings|settings page/.test(t)) return { type: "open_page", page: "settings" };
+  if (/open (my )?(meetings|schedule)|schedule page/.test(t)) return { type: "open_page", page: "schedule" };
+  if (/open (my )?family|family page/.test(t)) return { type: "open_page", page: "family" };
+  if (/open (the )?(dashboard|home)/.test(t)) return { type: "open_page", page: "home" };
   if (/\bchat\b|\bmessage\b/.test(t)) return { type: "open_chat" };
   const number = t.match(/(?:call|dial|phone)\s*(?:\+|00)?(\d[\d\s-]{6,16}\d)/i) ?? t.match(/(\+?\d[\d\s-]{8,16}\d)/);
   if (number?.[1] && /\d{7,}/.test(number[1].replace(/\D/g, ""))) {

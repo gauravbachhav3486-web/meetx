@@ -30,10 +30,11 @@ function SettingsPage() {
     setHasPrint(Boolean(loadVoiceprint()));
     void queryPermission("camera").then(setCam);
     void queryPermission("microphone").then(setMic);
+    if (!user) return;
     void getMyNumber()
       .then((row) => setNumber(row.phone ? formatPhone(row.phone) : ""))
-      .catch(() => {});
-  }, []);
+      .catch(() => toast.error("Could not load your saved number."));
+  }, [user]);
 
   if (isPending) return <AppShell><div className="h-32 animate-pulse rounded-xl bg-surface" /></AppShell>;
   if (!user) return <RedirectToSignIn />;

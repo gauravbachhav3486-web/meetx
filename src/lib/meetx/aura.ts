@@ -15,7 +15,59 @@ export type AuraAction =
   | { type: "camera_off" }
   | { type: "leave" }
   | { type: "open_chat" }
+  | { type: "open_page"; page: AuraPage }
   | { type: "help" };
+
+export type AuraPage = "home" | "contacts" | "settings" | "schedule" | "family" | "messages";
+
+const PAGES: AuraPage[] = ["home", "contacts", "settings", "schedule", "family", "messages"];
+const PURPOSES = ["family", "meeting", "commercial", "education", "business"] as const;
+
+function text(value: unknown, max = 80): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim().slice(0, max);
+  return trimmed || undefined;
+}
+
+/** Drop model output that is not a real MeetX command. */
+export function sanitizeAuraAction(value: unknown): AuraAction | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  const media = raw.media === "audio" || raw.media === "video" ? raw.media : null;
+  switch (raw.type) {
+    case "mute":
+    case "unmute":
+    case "camera_on":
+    case "camera_off":
+    case "leave":
+    case "open_chat":
+    case "help":
+      return { type: raw.type };
+    case "open_page":
+      return PAGES.includes(raw.page as AuraPage) ? { type: "open_page", page: raw.page as AuraPage } : null;
+    case "join_room": {
+      const code = text(raw.code, 32);
+      return code && /^[a-zA-Z0-9_-]{4,32}$/.test(code) ? { type: "join_room", code } : null;
+    }
+    case "start_call": {
+      if (!media) return null;
+      const purpose = PURPOSES.includes(raw.purpose as (typeof PURPOSES)[number])
+        ? (raw.purpose as (typeof PURPOSES)[number])
+        : undefined;
+      return { type: "start_call", media, name: text(raw.name), purpose };
+    }
+    case "call_contact": {
+      const name = text(raw.name, 40);
+      return name && media ? { type: "call_contact", name, media } : null;
+    }
+    case "call_number": {
+      const phone = text(raw.phone, 20);
+      return phone && media ? { type: "call_number", phone, media } : null;
+    }
+    default:
+      return null;
+  }
+}
 
 export type AuraTurn = { role: "you" | "aura"; text: string };
 
@@ -72,13 +124,15 @@ Rooms they own: ${JSON.stringify(rooms)}
 
 Return JSON only:
 {"reply": string, "action": object|null}
-action.type is one of: start_call, join_room, call_contact, call_number, mute, unmute, camera_on, camera_off, leave, open_chat, help.
+action.type is one of: start_call, join_room, call_contact, call_number, mute, unmute, camera_on, camera_off, leave, open_chat, open_page, help.
 start_call: {type, media:"audio"|"video", name?, purpose?}
 join_room: {type, code}
 call_contact: {type, name, media:"audio"|"video"}
 call_number: {type, phone, media:"audio"|"video"}
+open_page: {type, page:"home"|"contacts"|"settings"|"schedule"|"family"|"messages"}
 If they say call a person, use call_contact with that name even if not in contacts.
-If they say a phone number, use call_number.`;
+If they say a phone number, use call_number.
+If they ask to open a section, use open_page. Do not invent pages.`;
 
     const messages: { role: "system" | "user" | "assistant"; content: string }[] = [
       { role: "system", content: system },
@@ -121,7 +175,7 @@ If they say a phone number, use call_number.`;
       return {
         ok: true,
         reply: parsed.reply?.trim() || companionFallback(data.text),
-        action: parsed.action ?? null,
+        action: sanitizeAuraAction(parsed.action),
       };
     } catch {
       return { ok: true, reply: raw.slice(0, 280) || companionFallback(data.text), action: localFallback(data.text) };

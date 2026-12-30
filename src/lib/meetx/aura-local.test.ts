@@ -31,6 +31,11 @@ describe("localAuraIntent", () => {
     assert.deepEqual(localAuraIntent("open chat"), { type: "open_chat" });
   });
 
+  it("opens an existing section instead of inventing a page", () => {
+    assert.deepEqual(localAuraIntent("open contacts"), { type: "open_page", page: "contacts" });
+    assert.deepEqual(localAuraIntent("open settings"), { type: "open_page", page: "settings" });
+  });
+
   it("does not treat a greeting as a command", () => {
     assert.equal(localAuraIntent("how are you"), null);
   });

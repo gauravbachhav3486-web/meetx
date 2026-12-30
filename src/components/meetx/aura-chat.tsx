@@ -60,7 +60,16 @@ export function useAuraSession({
         return "Chat is open.";
       }
     }
-    if (action.type === "help") return "I can open a room, call a saved person, or open the dial pad.";
+    if (action.type === "help") return "I can open a room, call a saved person, open a section, or open the dial pad.";
+    if (action.type === "open_page") {
+      if (action.page === "home") navigate({ to: "/" });
+      if (action.page === "contacts") navigate({ to: "/contacts" });
+      if (action.page === "settings") navigate({ to: "/settings" });
+      if (action.page === "schedule") navigate({ to: "/schedule" });
+      if (action.page === "family") navigate({ to: "/family" });
+      if (action.page === "messages") navigate({ to: "/messages" });
+      return `Opened ${action.page}.`;
+    }
     if (action.type === "join_room") {
       navigate({ to: "/call/$code", params: { code: action.code } });
       return `Opening room ${action.code}.`;
