@@ -6,6 +6,7 @@ import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { interpretAura, type AuraAction, type AuraTurn } from "@/lib/meetx/aura";
 import { markAutoJoin } from "@/lib/meetx/auto-join";
 import { localAuraIntent } from "@/lib/meetx/aura-local";
+import { planCommand, summarizeChat } from "@/lib/meetx/aura-commands";
 import { useDocksStore } from "@/lib/meetx/docks-store";
 import { formatPhone, toTelHref } from "@/lib/meetx/phone";
 import { addContact, createRoom, listContacts, startNumberCall, updateContactRoom } from "@/lib/meetx/server";
@@ -29,10 +30,12 @@ export function useAuraSession({
   inCall,
   onAction,
   openOnWake,
+  notes = [],
 }: {
   inCall?: boolean;
   onAction?: (action: AuraAction) => void;
   openOnWake?: () => void;
+  notes?: string[];
 }): AuraSession {
   const navigate = useNavigate();
   const { user } = useCurrentUserState();
@@ -44,6 +47,9 @@ export function useAuraSession({
   const [busy, setBusy] = useState(false);
   const logRef = useRef(log);
   logRef.current = log;
+  const notesRef = useRef(notes);
+  notesRef.current = notes;
+  const lastActionRef = useRef<AuraAction | null>(null);
 
   const busyRef = useRef(false);
 
@@ -169,6 +175,18 @@ export function useAuraSession({
     setBusy(false);
   }
 
+  async function apply(action: AuraAction): Promise<string> {
+    lastActionRef.current = action;
+    if (action.type === "stop_listening") {
+      useMeetSettings.getState().setAuraListen(false);
+      return "I stopped listening. Turn voice back on in Settings when you want the wake phrase.";
+    }
+    if (action.type === "summarize") {
+      return summarizeChat(notesRef.current);
+    }
+    return dispatch(action);
+  }
+
   async function runCommand(text: string, fromVoice: boolean) {
     const trimmed = text.trim();
     if (!trimmed || busyRef.current) return;
@@ -200,6 +218,29 @@ export function useAuraSession({
       }
     }
 
+    const planned = planCommand(trimmed, {
+      inCall: Boolean(inCall),
+      signedIn: Boolean(user),
+      lastAction: lastActionRef.current,
+      chatLines: notesRef.current,
+    });
+    if (planned.kind === "ask") {
+      finish(planned.question);
+      return;
+    }
+    if (planned.kind === "say") {
+      finish(planned.text);
+      return;
+    }
+    if (planned.kind === "run") {
+      try {
+        finish(await apply(planned.action));
+      } catch (err) {
+        finish(err instanceof Error ? err.message : "I could not finish that.");
+      }
+      return;
+    }
+
     let acted = false;
     try {
       const result = user
@@ -210,7 +251,7 @@ export function useAuraSession({
       const action = result.action ?? (!result.ok ? localAuraIntent(trimmed) : null);
       if (action && action.type !== "help") {
         acted = true;
-        finish(await dispatch(action));
+        finish(await apply(action));
         return;
       }
       if (!result.ok) {
@@ -229,7 +270,7 @@ export function useAuraSession({
         return;
       }
       try {
-        finish(await dispatch(action));
+        finish(await apply(action));
       } catch (inner) {
         finish(inner instanceof Error ? inner.message : "I could not finish that.");
       }

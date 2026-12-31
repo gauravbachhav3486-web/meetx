@@ -7,11 +7,13 @@ import { DialPadDock } from "./dial-pad";
 export function MeetDocks({
   inCall,
   onAction,
+  notes,
   forceAuraFab,
   aboveNav,
 }: {
   inCall?: boolean;
   onAction?: (action: AuraAction) => void;
+  notes?: string[];
   forceAuraFab?: boolean;
   aboveNav?: boolean;
 }) {
@@ -31,7 +33,7 @@ export function MeetDocks({
   return (
     <>
       {inCall ? null : <DialPadDock aboveNav={aboveNav} />}
-      {showAuraFab ? <AuraDock inCall={inCall} onAction={onAction} aboveNav={aboveNav} /> : null}
+      {showAuraFab ? <AuraDock inCall={inCall} onAction={onAction} notes={notes} aboveNav={aboveNav} /> : null}
     </>
   );
 }

@@ -695,7 +695,7 @@ function InCall({
         </SheetContent>
       </Sheet>
 
-      <MeetDocks inCall onAction={onAura} />
+      <MeetDocks inCall onAction={onAura} notes={messages.map((m) => `${m.fromName}: ${m.text}`)} />
     </div>
   );
 }

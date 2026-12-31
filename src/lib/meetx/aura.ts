@@ -16,6 +16,8 @@ export type AuraAction =
   | { type: "leave" }
   | { type: "open_chat" }
   | { type: "open_page"; page: AuraPage }
+  | { type: "summarize" }
+  | { type: "stop_listening" }
   | { type: "help" };
 
 export type AuraPage = "home" | "contacts" | "settings" | "schedule" | "family" | "messages";
@@ -41,6 +43,8 @@ export function sanitizeAuraAction(value: unknown): AuraAction | null {
     case "camera_off":
     case "leave":
     case "open_chat":
+    case "summarize":
+    case "stop_listening":
     case "help":
       return { type: raw.type };
     case "open_page":
@@ -124,7 +128,10 @@ Rooms they own: ${JSON.stringify(rooms)}
 
 Return JSON only:
 {"reply": string, "action": object|null}
-action.type is one of: start_call, join_room, call_contact, call_number, mute, unmute, camera_on, camera_off, leave, open_chat, open_page, help.
+action.type is one of: start_call, join_room, call_contact, call_number, mute, unmute, camera_on, camera_off, leave, open_chat, open_page, summarize, stop_listening, help.
+If a call is missing a name or number, leave action null and ask who to call.
+summarize only if they ask for a summary of the meeting chat. Never invent quotes.
+stop_listening only if they ask you to stop listening.
 start_call: {type, media:"audio"|"video", name?, purpose?}
 join_room: {type, code}
 call_contact: {type, name, media:"audio"|"video"}

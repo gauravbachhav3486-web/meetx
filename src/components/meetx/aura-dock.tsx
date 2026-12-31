@@ -8,14 +8,15 @@ import { AuraConversation, useAuraSession } from "./aura-chat";
 type Props = {
   inCall?: boolean;
   onAction?: (action: AuraAction) => void;
+  notes?: string[];
   aboveNav?: boolean;
 };
 
-export function AuraDock({ inCall, onAction, aboveNav }: Props) {
+export function AuraDock({ inCall, onAction, notes, aboveNav }: Props) {
   const open = useDocksStore((s) => s.auraOpen);
   const setOpen = useDocksStore((s) => s.setAuraOpen);
   const openOnWake = useCallback(() => setOpen(true), [setOpen]);
-  const session = useAuraSession({ inCall, onAction, openOnWake });
+  const session = useAuraSession({ inCall, onAction, openOnWake, notes });
 
   return (
     <>
