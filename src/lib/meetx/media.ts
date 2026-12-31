@@ -147,7 +147,7 @@ export async function tuneSenders(
     const track = sender.track;
     if (!track) continue;
     if (track.kind === "audio") track.contentHint = "speech";
-    if (track.kind === "video") track.contentHint = "motion";
+    if (track.kind === "video" && track.contentHint !== "detail") track.contentHint = "motion";
     try {
       const params = sender.getParameters();
       if (!params.encodings?.length) params.encodings = [{}];

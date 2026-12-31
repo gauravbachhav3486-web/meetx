@@ -21,6 +21,7 @@ export interface P2PRoomHandle {
   broadcast: (data: unknown) => void;
   send: (data: unknown, peerId?: string) => void;
   setLocalStream: (stream: MediaStream | null) => void;
+  setScreenTrack: (track: MediaStreamTrack | null) => void;
   setMediaQuality: (quality: CallQuality) => void;
   onMessage: (
     fn: (from: string, data: unknown, channel: "state" | "reliable") => void,
@@ -77,6 +78,9 @@ export function useP2PRoom(options: UseP2PRoomOptions): P2PRoomHandle {
   const setLocalStream = useCallback((stream: MediaStream | null) => {
     roomRef.current?.setLocalStream(stream);
   }, []);
+  const setScreenTrack = useCallback((track: MediaStreamTrack | null) => {
+    roomRef.current?.setScreenTrack(track);
+  }, []);
   const setMediaQuality = useCallback((q: CallQuality) => {
     roomRef.current?.setMediaQuality(q);
   }, []);
@@ -98,6 +102,7 @@ export function useP2PRoom(options: UseP2PRoomOptions): P2PRoomHandle {
     broadcast,
     send,
     setLocalStream,
+    setScreenTrack,
     setMediaQuality,
     onMessage,
   };

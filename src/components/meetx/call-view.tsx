@@ -4,7 +4,9 @@ import {
   MessageSquare,
   Mic,
   MicOff,
+  MonitorUp,
   PhoneOff,
+  Users,
   Video,
   VideoOff,
 } from "lucide-react";
@@ -18,6 +20,7 @@ import type { AuraAction } from "@/lib/meetx/aura";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { consumeAutoJoin } from "@/lib/meetx/auto-join";
 import { requestMedia, setTrackEnabled, stopStream, polishTracks, QUALITY_LABEL, type CallQuality } from "@/lib/meetx/media";
+import { incomingVideoRole } from "@/lib/meetx/screen-role";
 import { useMeetSettings } from "@/lib/meetx/settings-store";
 import { getRoomByCode, outgoingRing } from "@/lib/meetx/server";
 import type { ChatMessage, ChatPayload, MeetRoom, PresencePayload } from "@/lib/meetx/types";
@@ -301,6 +304,17 @@ function Lobby({
   );
 }
 
+function linkLabel(
+  peers: { connectionState: string }[],
+  joined: boolean,
+): string {
+  if (peers.some((p) => p.connectionState === "connected")) return "Media connected";
+  if (peers.some((p) => p.connectionState === "failed")) return "Media failed";
+  if (peers.length > 0) return "Connecting media…";
+  if (joined) return "Waiting for the other person";
+  return "Connecting…";
+}
+
 function InCall({
   code,
   room,
@@ -323,10 +337,14 @@ function InCall({
   const [mic, setMic] = useState(initialMic);
   const [cam, setCam] = useState(initialCam);
   const [chatOpen, setChatOpen] = useState(false);
+  const [peopleOpen, setPeopleOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [presence, setPresence] = useState<Record<string, { name: string; mic: boolean; cam: boolean }>>({});
   const [remotes, setRemotes] = useState<Record<string, MediaStream>>({});
+  const [screens, setScreens] = useState<Record<string, MediaStream>>({});
+  const [screenStream, setScreenStream] = useState<MediaStream | null>(null);
+  const cameraSeen = useRef<Record<string, boolean>>({});
   const isVideo = (room?.media ?? "video") === "video";
   const setCallQuality = useMeetSettings((s) => s.setCallQuality);
   const noiseSuppression = useMeetSettings((s) => s.noiseSuppression);
@@ -345,7 +363,27 @@ function InCall({
     localStream: stream ?? undefined,
     mediaQuality: quality,
     onTrack: (from, event) => {
-      const incoming = event.streams[0] ?? new MediaStream([event.track]);
+      const track = event.track;
+      if (track.kind === "video") {
+        const role = incomingVideoRole({
+          roomMedia: isVideo ? "video" : "audio",
+          remoteAlreadyHasCamera: Boolean(cameraSeen.current[from]),
+        });
+        if (role === "screen") {
+          const screen = new MediaStream([track]);
+          track.addEventListener("ended", () => {
+            setScreens((cur) => {
+              const next = { ...cur };
+              delete next[from];
+              return next;
+            });
+          });
+          setScreens((cur) => ({ ...cur, [from]: screen }));
+          return;
+        }
+        cameraSeen.current[from] = true;
+      }
+      const incoming = event.streams[0] ?? new MediaStream([track]);
       setRemotes((cur) => {
         const existing = cur[from];
         if (existing) {
@@ -400,9 +438,12 @@ function InCall({
   }, [p2p.joined, p2p.send, mic, cam, name]);
 
   const tiles = useMemo(() => {
-    const list: { id: string; name: string; stream: MediaStream | null; local?: boolean; mic: boolean; cam: boolean }[] = [
+    const list: { id: string; name: string; stream: MediaStream | null; local?: boolean; mic: boolean; cam: boolean; screen?: boolean }[] = [
       { id: "local", name: `${name} (you)`, stream, local: true, mic, cam },
     ];
+    if (screenStream) {
+      list.push({ id: "local-screen", name: "Your screen", stream: screenStream, local: true, mic: false, cam: true, screen: true });
+    }
     for (const peer of p2p.peers) {
       const p = presence[peer.id];
       list.push({
@@ -412,9 +453,24 @@ function InCall({
         mic: p?.mic ?? true,
         cam: p?.cam ?? true,
       });
+      const shared = screens[peer.id];
+      if (shared) {
+        list.push({
+          id: `${peer.id}-screen`,
+          name: `${p?.name || peer.name || "Guest"}'s screen`,
+          stream: shared,
+          mic: false,
+          cam: true,
+          screen: true,
+        });
+      }
     }
     return list;
-  }, [p2p.peers, remotes, presence, stream, name, mic, cam]);
+  }, [p2p.peers, remotes, screens, screenStream, presence, stream, name, mic, cam]);
+
+  const featured = tiles.find((tile) => tile.screen) ?? null;
+  const peopleTiles = featured ? tiles.filter((tile) => tile.id !== featured.id) : tiles;
+  const peopleCount = 1 + p2p.peers.length;
 
   function toggleMic() {
     const next = !mic;
@@ -427,7 +483,33 @@ function InCall({
     setCam(next);
     setTrackEnabled(stream, "video", next);
   }
+  async function toggleShare() {
+    if (screenStream) {
+      p2p.setScreenTrack(null);
+      setScreenStream(null);
+      return;
+    }
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      toast.error("This browser cannot share a screen.");
+      return;
+    }
+    try {
+      const display = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      const track = display.getVideoTracks()[0];
+      if (!track) throw new Error("No screen track");
+      track.contentHint = "detail";
+      track.addEventListener("ended", () => {
+        p2p.setScreenTrack(null);
+        setScreenStream(null);
+      });
+      p2p.setScreenTrack(track);
+      setScreenStream(display);
+    } catch {
+      toast.error("Screen sharing was cancelled or blocked.");
+    }
+  }
   function leave() {
+    p2p.setScreenTrack(null);
     stopStream(stream);
     navigate({ to: "/" });
   }
@@ -477,15 +559,13 @@ function InCall({
         <div className="min-w-0">
           <p className="truncate font-display text-lg font-semibold">{room?.name ?? "MeetX room"}</p>
           <p className="text-xs text-muted">
-            {p2p.peers.some((p) => p.connectionState === "connected")
-              ? "Media connected"
-              : p2p.peers.length > 0
-                ? "Connecting media…"
-                : p2p.joined
-                  ? "Waiting for the other person"
-                  : "Connecting…"}{" "}
-            · {tiles.length} here · {QUALITY_LABEL[quality]} · {code}
+            {linkLabel(p2p.peers, p2p.joined)} · {peopleCount} here · {QUALITY_LABEL[quality]} · {code}
           </p>
+          {p2p.peers.some((p) => p.connectionState === "failed") ? (
+            <p className="text-xs text-danger">
+              Media failed. MeetX uses public STUN only. A locked-down network can block the call because no TURN relay is configured.
+            </p>
+          ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Button
@@ -506,17 +586,22 @@ function InCall({
         </div>
       </header>
 
-      <div
-        className={cn(
-          "grid flex-1 gap-2 p-3",
-          tiles.length === 1 && "grid-cols-1",
-          tiles.length === 2 && "grid-cols-1 md:grid-cols-2",
-          tiles.length > 2 && "grid-cols-2 lg:grid-cols-3",
-        )}
-      >
-        {tiles.map((tile) => (
-          <ParticipantTile key={tile.id} tile={tile} isVideo={isVideo} />
-        ))}
+      <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
+        {featured ? (
+          <ParticipantTile tile={featured} isVideo />
+        ) : null}
+        <div
+          className={cn(
+            "grid flex-1 gap-2",
+            peopleTiles.length === 1 && "grid-cols-1",
+            peopleTiles.length === 2 && "grid-cols-1 md:grid-cols-2",
+            peopleTiles.length > 2 && "grid-cols-2 lg:grid-cols-3",
+          )}
+        >
+          {peopleTiles.map((tile) => (
+            <ParticipantTile key={tile.id} tile={tile} isVideo={isVideo || Boolean(tile.screen)} />
+          ))}
+        </div>
       </div>
 
       <div className="sticky bottom-0 z-20 border-t border-border bg-bg/95 px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
@@ -529,6 +614,12 @@ function InCall({
               {cam ? <Video className="size-5" /> : <VideoOff className="size-5" />}
             </Button>
           ) : null}
+          <Button type="button" size="icon" variant={screenStream ? "default" : "secondary"} onClick={() => void toggleShare()} aria-label={screenStream ? "Stop sharing" : "Share screen"}>
+            <MonitorUp className="size-5" />
+          </Button>
+          <Button type="button" size="icon" variant="secondary" onClick={() => setPeopleOpen(true)} aria-label="People">
+            <Users className="size-5" />
+          </Button>
           <Button type="button" size="icon" variant="secondary" onClick={() => setChatOpen(true)} aria-label="Open chat">
             <MessageSquare className="size-5" />
           </Button>
@@ -540,6 +631,40 @@ function InCall({
           <p className="mt-2 text-center text-xs text-muted">Mic and camera are off. Use chat to keep talking.</p>
         ) : null}
       </div>
+
+      <Sheet open={peopleOpen} onOpenChange={setPeopleOpen}>
+        <SheetContent title="People" side="bottom">
+          <ul className="max-h-[50vh] space-y-2 overflow-y-auto">
+            <li className="rounded-md bg-surface-2 px-3 py-2 text-sm">
+              <p className="font-medium">{name} (you)</p>
+              <p className="text-xs text-muted">
+                {mic ? "Mic on" : "Mic off"} · {cam && isVideo ? "Camera on" : "Camera off"}
+                {screenStream ? " · Sharing screen" : ""}
+              </p>
+            </li>
+            {p2p.peers.length === 0 ? (
+              <li className="text-sm text-muted">No one else is in this room yet.</li>
+            ) : (
+              p2p.peers.map((peer) => {
+                const p = presence[peer.id];
+                return (
+                  <li key={peer.id} className="rounded-md bg-surface-2 px-3 py-2 text-sm">
+                    <p className="font-medium">{p?.name || peer.name || "Guest"}</p>
+                    <p className="text-xs text-muted">
+                      {peer.connectionState}
+                      {peer.candidateType ? ` · ${peer.candidateType}` : ""}
+                      {peer.rttMs != null ? ` · ${peer.rttMs} ms` : ""}
+                      {" · "}
+                      {p?.mic === false ? "Mic off" : "Mic on"}
+                      {screens[peer.id] ? " · Sharing screen" : ""}
+                    </p>
+                  </li>
+                );
+              })
+            )}
+          </ul>
+        </SheetContent>
+      </Sheet>
 
       <Sheet open={chatOpen} onOpenChange={setChatOpen}>
         <SheetContent title="Room chat" side="bottom">
@@ -579,12 +704,12 @@ function ParticipantTile({
   tile,
   isVideo,
 }: {
-  tile: { id: string; name: string; stream: MediaStream | null; local?: boolean; mic: boolean; cam: boolean };
+  tile: { id: string; name: string; stream: MediaStream | null; local?: boolean; mic: boolean; cam: boolean; screen?: boolean };
   isVideo: boolean;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
-  const showVideo = isVideo && tile.cam && tile.stream && tile.stream.getVideoTracks().some((t) => t.enabled !== false);
+  const showVideo = Boolean(tile.stream?.getVideoTracks().some((t) => t.readyState === "live")) && (tile.screen || (isVideo && tile.cam));
 
   useEffect(() => {
     if (ref.current) ref.current.srcObject = showVideo ? tile.stream : null;
@@ -596,7 +721,7 @@ function ParticipantTile({
       {showVideo ? (
         <video
           ref={ref}
-          className={cn("aspect-video h-full w-full object-cover", tile.local && "scale-x-[-1]")}
+          className={cn("aspect-video h-full w-full object-cover", tile.local && !tile.screen && "scale-x-[-1]")}
           autoPlay
           playsInline
           muted={tile.local}

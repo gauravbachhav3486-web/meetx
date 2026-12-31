@@ -13,6 +13,7 @@ AURA is the in-app assistant. You can type, or say “ok AURA”, and ask it to 
 - Incoming-call popup when someone dials a number saved on your MEETX account and the app is open
 - In-call chat when the microphone or camera is off
 - Call-quality choices: HD, balanced, and saver
+- Screen sharing as a separate video track, when the browser allows it
 - AURA for voice or text commands. A command is confirmed only after MeetX actually runs it.
 - Account sign-in, so rooms and people stay with you
 - Installable on a phone or computer home screen

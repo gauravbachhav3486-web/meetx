@@ -53,6 +53,7 @@ interface PeerSlot {
   recoveryAttempts: number;
   terminal?: boolean;
   recreatedForOffer?: boolean;
+  screenSender?: RTCRtpSender;
   info: PeerInfo;
   pingSentAt?: number;
 }
@@ -93,6 +94,7 @@ export class P2PRoom {
   private everPolled = false;
   private lastPeersFingerprint = "";
   private localStream: MediaStream | null = null;
+  private screenTrack: MediaStreamTrack | null = null;
   private mediaQuality: CallQuality;
 
   constructor(opts: P2PRoomOptions) {
@@ -119,6 +121,8 @@ export class P2PRoom {
     this.closed = true;
     if (this.pollTimer) clearTimeout(this.pollTimer);
     if (this.pingTimer) clearInterval(this.pingTimer);
+    this.screenTrack?.stop();
+    this.screenTrack = null;
     for (const slot of this.peers.values()) slot.pc.close();
     this.peers.clear();
     void fetch("/api/rtc", {
@@ -158,13 +162,39 @@ export class P2PRoom {
     for (const slot of this.peers.values()) void tuneSenders(slot.pc, quality);
   }
 
+  /** A second video sender. This does not replace the camera track. */
+  setScreenTrack(track: MediaStreamTrack | null): void {
+    if (this.screenTrack && this.screenTrack !== track) this.screenTrack.stop();
+    this.screenTrack = track;
+    if (track) track.contentHint = "detail";
+    for (const slot of this.peers.values()) this.syncScreen(slot);
+  }
+
+  private syncScreen(slot: PeerSlot): void {
+    if (this.closed) return;
+    const track = this.screenTrack;
+    if (track) {
+      if (slot.screenSender) void slot.screenSender.replaceTrack(track);
+      else slot.screenSender = slot.pc.addTrack(track, new MediaStream([track]));
+      return;
+    }
+    if (slot.screenSender) {
+      try {
+        slot.pc.removeTrack(slot.screenSender);
+      } catch {
+        void slot.screenSender.replaceTrack(null);
+      }
+      slot.screenSender = undefined;
+    }
+  }
+
   private syncLocalTracks(slot: PeerSlot): void {
     if (this.closed) return;
     const pc = slot.pc;
     const stream = this.localStream;
     for (const kind of ["audio", "video"] as const) {
       const track = stream?.getTracks().find((t) => t.kind === kind) ?? null;
-      const sender = pc.getSenders().find((s) => s.track?.kind === kind);
+      const sender = pc.getSenders().find((s) => s !== slot.screenSender && s.track?.kind === kind);
       if (track) {
         if (sender) void sender.replaceTrack(track);
         else if (stream) pc.addTrack(track, stream);
@@ -309,6 +339,7 @@ export class P2PRoom {
       }
       void tuneSenders(pc, this.mediaQuality);
     }
+    if (this.screenTrack) this.syncScreen(slot);
 
     if (initiator) {
       this.attachChannel(
